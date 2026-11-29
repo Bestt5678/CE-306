@@ -223,8 +223,7 @@ async function pollChat() {
   const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
   box.insertAdjacentHTML("beforeend", msgs.map((m) => m.kind === "system"
     ? `<div class="msg system">— ${escapeHtml(m.text)} · ${fmtTime(m.createdAt)} —</div>`
-    : `<div class="msg ${m.sender?._id === Auth.user?._id ? "mine" : ""}">
-        ${m.sender?._id === Auth.user?._id ? "" : `<div class="who">${escapeHtml(m.sender?.name || "")}</div>`}${escapeHtml(m.text)}<time>${fmtTime(m.createdAt)}</time></div>`).join(""));
+    : `<div class="msg ${m.sender?._id === Auth.user?._id ? "mine" : ""}">${m.sender?._id === Auth.user?._id ? "" : `<div class="who">${escapeHtml(m.sender?.name || "")}</div>`}${escapeHtml(m.text)}<time>${fmtTime(m.createdAt)}</time></div>`).join(""));
   lastMessageAt = msgs[msgs.length - 1].createdAt;
   if (atBottom || box.dataset.init !== "1") box.scrollTop = box.scrollHeight;
   box.dataset.init = "1";

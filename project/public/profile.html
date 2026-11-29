@@ -83,6 +83,19 @@
         ${p.hosting.length ? `<section class="panel"><h2>ปาร์ตี้ที่กำลังหาคน</h2><div class="party-grid" style="margin-top:0">${p.hosting.map((x) => partyCard({ ...x, memberCount: x.members.length })).join("")}</div></section>` : ""}
 
         <section class="panel">
+          <h2>📜 ประวัติปาร์ตี้</h2>
+          ${p.history.length ? `<div class="table-wrap"><table>
+            <thead><tr><th>ปาร์ตี้</th><th>บทบาท</th><th>เวลาเล่น</th><th>สมาชิก</th><th>สถานะ</th></tr></thead>
+            <tbody>${p.history.map((h) => `<tr>
+              <td><a href="/party.html?id=${h._id}">${escapeHtml(h.title)}</a><div class="muted small">${escapeHtml(h.game?.name || "")}</div></td>
+              <td>${h.isHost ? "👑 หัวปาร์ตี้" : "สมาชิก"}</td>
+              <td>${fmtDateTime(h.startAt || h.createdAt)}</td>
+              <td>${h.memberCount}/${h.size}</td>
+              <td>${statusChip(h.status)}</td></tr>`).join("")}</tbody></table></div>`
+            : `<div class="muted">ยังไม่เคยเข้าร่วมปาร์ตี้</div>`}
+        </section>
+
+        <section class="panel">
           <h2>💬 ความเห็นจากเพื่อนร่วมทีม</h2>
           ${p.ratings.length ? p.ratings.map((r) => `<div class="member" style="display:block">
             <span class="stars">${"★".repeat(r.score)}${"☆".repeat(5 - r.score)}</span>

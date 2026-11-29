@@ -54,16 +54,29 @@ router.get("/:id", async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ message: "ไม่พบผู้ใช้" });
   const user = await User.findById(req.params.id).populate("gameProfiles.game", "name ranks");
   if (!user) return res.status(404).json({ message: "ไม่พบผู้ใช้" });
-  const [rep, ratings, hosting] = await Promise.all([
+  const [rep, ratings, hosting, history] = await Promise.all([
     reputationOf([user._id]),
     Rating.find({ to: user._id, comment: { $ne: "" } }).sort({ createdAt: -1 }).limit(20).populate("from", "name"),
     Party.find({ owner: user._id, closed: false }).sort({ createdAt: -1 }).limit(20).populate("game", "name ranks"),
+    // ประวัติปาร์ตี้: ทุกปาร์ตี้ที่เป็นสมาชิก (members รวมเจ้าของด้วย) ใหม่สุดก่อน
+    Party.find({ "members.user": user._id }).sort({ createdAt: -1 }).limit(30).populate("game", "name"),
   ]);
   res.json({
     user: { ...user.toPublic(), suspended: user.suspended },
     ...rep[String(user._id)],
     ratings,
     hosting: hosting.filter((p) => p.status() === "open" || p.status() === "full").map((p) => ({ ...p.toObject(), status: p.status() })),
+    history: history.map((p) => ({
+      _id: p._id,
+      title: p.title,
+      game: p.game ? { name: p.game.name } : null,
+      startAt: p.startAt,
+      createdAt: p.createdAt,
+      size: p.size,
+      memberCount: p.members.length,
+      status: p.status(),
+      isHost: p.isOwner(user._id),
+    })),
   });
 });
 

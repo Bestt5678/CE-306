@@ -175,6 +175,11 @@ const leak = (data) => /passwordHash|"email"/.test(JSON.stringify(data));
     await call("POST", `/parties/${party._id}/ratings`, { to: alice.user._id, score: 4, tags: ["เล่นเก่ง"] }, carol.token);
     r = await call("GET", `/users/${alice.user._id}`);
     check("โปรไฟล์ Alice: 4.5 ดาว 2 คะแนน แท็กเด่น 'เล่นเก่ง'", r.data.rating === 4.5 && r.data.ratingCount === 2 && r.data.topTags[0].tag === "เล่นเก่ง" && r.data.partyCount === 2, r.data);
+    const aliceHist = r.data.history.find((h) => h._id === party._id);
+    check("ประวัติปาร์ตี้ของ Alice มีปาร์ตี้นี้ ในฐานะสมาชิก", aliceHist && aliceHist.isHost === false && aliceHist.game.name === game.name, r.data.history);
+    check("ประวัติปาร์ตี้ไม่ส่งรายชื่อสมาชิกหรือ Discord", r.data.history.every((h) => !("members" in h) && !JSON.stringify(h).includes("discord")), r.data.history);
+    r = await call("GET", `/users/${host.user._id}`);
+    check("ประวัติปาร์ตี้ของหัวปาร์ตี้ระบุว่าเป็นหัวปาร์ตี้", r.data.history.some((h) => h._id === party._id && h.isHost === true), r.data.history);
 
     const future = (await call("POST", "/parties", { game: game._id, title: "นัดพรุ่งนี้", size: 2, startAt: new Date(Date.now() + 86400000).toISOString() }, alice.token)).data;
     r = await call("GET", "/parties?when=later");
