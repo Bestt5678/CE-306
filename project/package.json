@@ -1,0 +1,21 @@
+{
+  "name": "partyup",
+  "version": "1.0.0",
+  "description": "PartyUp - เว็บหาปาร์ตี้เล่นเกม (Express + MongoDB + JWT)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node dev.js",
+    "seed": "node dev.js --seed",
+    "test": "node test.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "express": "^5.1.0",
+    "jsonwebtoken": "^9.0.2",
+    "mongoose": "^8.9.5"
+  },
+  "devDependencies": {
+    "mongodb-memory-server": "^10.1.3"
+  }
+}

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>เข้าสู่ระบบ - PartyUp</title>
+  <script src="/js/theme.js"></script>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <header id="topbar"></header>
+  <form class="auth-box" id="login-form">
+    <h1>เข้าสู่ระบบ</h1>
+    <p class="muted">หาเพื่อนเล่นเกมด้วยกัน ไม่ต้องเล่นคนเดียวอีกต่อไป</p>
+    <label for="email">อีเมล</label>
+    <input id="email" name="email" type="email" autocomplete="email" required autofocus />
+    <label for="password">รหัสผ่าน</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required />
+    <div class="error" id="error" hidden></div>
+    <button class="btn" type="submit" id="login-btn">เข้าสู่ระบบ</button>
+    <div class="switch">ยังไม่มีบัญชี? <a id="register-link" href="/register.html">สมัครสมาชิก</a></div>
+  </form>
+
+  <script src="/js/api.js"></script>
+  <script>
+    if (Auth.token) location.replace(nextPage());
+    renderNav();
+    document.getElementById("register-link").search = location.search;
+    const form = document.getElementById("login-form");
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      showError(document.getElementById("error"), "");
+      try {
+        Auth.save(await api("POST", "/auth/login", { email: form.email.value, password: form.password.value }));
+        location.href = nextPage();
+      } catch (err) {
+        showError(document.getElementById("error"), err.message);
+      }
+    };
+  </script>
+</body>
+</html>

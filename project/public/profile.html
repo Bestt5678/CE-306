@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>โปรไฟล์ - PartyUp</title>
+  <script src="/js/theme.js"></script>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <header id="topbar"></header>
+  <main>
+    <div class="success" id="welcome" hidden>🎉 สมัครเสร็จแล้ว! ตั้งโปรไฟล์เกมด้านล่าง (ชื่อในเกม แรงค์ ตำแหน่ง) เพื่อให้ขอเข้าปาร์ตี้ที่กำหนดแรงค์ได้</div>
+    <div class="error" id="error" hidden></div>
+    <div id="content"></div>
+
+    <!-- แก้ไข (เฉพาะเจ้าของโปรไฟล์) -->
+    <div id="edit" hidden>
+      <form class="panel" id="info-form">
+        <h2>✏️ ข้อมูลของฉัน</h2>
+        <div class="grid3">
+          <div><label for="name">ชื่อที่แสดง</label><input id="name" maxlength="40" required /></div>
+          <div><label for="discord">Discord (เห็นเฉพาะคนในปาร์ตี้เดียวกัน)</label><input id="discord" maxlength="50" placeholder="เช่น player#1234" /></div>
+          <div><label for="playTime">ช่วงเวลาที่เล่นบ่อย</label><input id="playTime" maxlength="100" placeholder="เช่น ทุกวันหลัง 2 ทุ่ม" /></div>
+        </div>
+        <label for="bio">แนะนำตัว</label><textarea id="bio" rows="2" maxlength="300"></textarea>
+        <button class="btn" type="submit" style="margin-top:12px">บันทึก</button>
+        <span class="muted small" id="info-saved" hidden>✔ บันทึกแล้ว</span>
+      </form>
+
+      <form class="panel" id="games-form">
+        <div class="spread"><h2 style="margin:0">🎮 โปรไฟล์เกม</h2>
+          <div class="row"><select id="add-game" aria-label="เลือกเกมที่จะเพิ่ม" style="width:auto"></select><button class="btn btn-ghost btn-sm" type="button" id="add-btn">+ เพิ่มเกม</button></div></div>
+        <div id="game-rows"></div>
+        <div class="error" id="games-error" hidden></div>
+        <button class="btn" type="submit" style="margin-top:12px">บันทึกโปรไฟล์เกม</button>
+        <span class="muted small" id="games-saved" hidden>✔ บันทึกแล้ว</span>
+      </form>
+    </div>
+  </main>
+
+  <script src="/js/api.js"></script>
+  <script>
+    renderNav();
+    const params = new URLSearchParams(location.search);
+    const userId = params.get("id");
+    const $ = (x) => document.getElementById(x);
+    const isMe = Auth.user && Auth.user._id === userId;
+    $("welcome").hidden = !(isMe && params.get("welcome"));
+    let games = [];
+
+    async function loadProfile() {
+      const p = await api("GET", "/users/" + userId);
+      const u = p.user;
+      document.title = `${u.name} - PartyUp`;
+      $("content").innerHTML = `
+        <section class="panel spread" style="margin-top:0">
+          <div class="row" style="flex-wrap:nowrap;gap:14px">
+            <span class="avatar" style="width:60px;height:60px;font-size:22px">${initials(u.name)}</span>
+            <div>
+              <h1 style="margin:0">${escapeHtml(u.name)} ${u.role === "admin" ? `<span class="chip chip-open">แอดมิน</span>` : ""} ${u.suspended ? `<span class="chip">ถูกระงับ</span>` : ""}</h1>
+              <div class="muted small">สมาชิกตั้งแต่ ${fmtDate(u.createdAt)}${u.playTime ? ` · ⏰ ${escapeHtml(u.playTime)}` : ""}</div>
+              ${u.bio ? `<div style="margin-top:4px">${escapeHtml(u.bio)}</div>` : ""}
+            </div>
+          </div>
+          <div class="row" style="gap:26px;text-align:center">
+            <div><div style="font-size:24px">${p.rating === null ? "–" : `<span class="stars">★ ${p.rating.toFixed(1)}</span>`}</div><div class="muted small">${p.ratingCount} คะแนน</div></div>
+            <div><div style="font-size:24px;font-weight:800">${p.partyCount}</div><div class="muted small">ปาร์ตี้ที่เล่น</div></div>
+          </div>
+        </section>
+        ${p.topTags.length ? `<div class="row" style="margin-top:12px">${p.topTags.map((t) => `<span class="chip chip-role">${escapeHtml(t.tag)} ×${t.count}</span>`).join("")}</div>` : ""}
+
+        <section class="panel">
+          <h2>🎮 เกมที่เล่น</h2>
+          ${u.gameProfiles.length ? `<div class="table-wrap"><table><tbody>${u.gameProfiles.map((gp) => `<tr>
+            <td><b>${escapeHtml(gp.game?.name || "")}</b></td>
+            <td>${gp.ign ? `IGN: ${escapeHtml(gp.ign)}` : ""}</td>
+            <td>${gp.rank !== null && gp.game?.ranks ? `<span class="chip chip-rank">🏅 ${escapeHtml(gp.game.ranks[gp.rank])}</span>` : ""}</td>
+            <td>${gp.roles.map((r) => `<span class="chip chip-role">${escapeHtml(r)}</span>`).join(" ")}</td></tr>`).join("")}</tbody></table></div>`
+            : `<div class="muted">ยังไม่ได้ตั้งโปรไฟล์เกม</div>`}
+        </section>
+
+        ${p.hosting.length ? `<section class="panel"><h2>ปาร์ตี้ที่กำลังหาคน</h2><div class="party-grid" style="margin-top:0">${p.hosting.map((x) => partyCard({ ...x, memberCount: x.members.length })).join("")}</div></section>` : ""}
+
+        <section class="panel">
+          <h2>💬 ความเห็นจากเพื่อนร่วมทีม</h2>
+          ${p.ratings.length ? p.ratings.map((r) => `<div class="member" style="display:block">
+            <span class="stars">${"★".repeat(r.score)}${"☆".repeat(5 - r.score)}</span>
+            <span class="muted small">โดย ${escapeHtml(r.from?.name || "ผู้ใช้")} · ${fmtDate(r.createdAt)}</span>
+            <div>${escapeHtml(r.comment)}</div>
+            ${r.tags.length ? `<div class="row" style="margin-top:4px">${r.tags.map((t) => `<span class="chip">${escapeHtml(t)}</span>`).join("")}</div>` : ""}
+          </div>`).join("") : `<div class="muted">ยังไม่มีความเห็น</div>`}
+        </section>`;
+    }
+
+    // ---------- แก้ไขโปรไฟล์ของตัวเอง ----------
+    function gameRow(gp) {
+      const g = games.find((x) => x._id === gp.game);
+      if (!g) return "";
+      return `<div class="request" data-game="${g._id}">
+        <div class="spread"><b>${escapeHtml(g.name)}</b><button class="btn btn-ghost btn-sm" type="button" data-remove>ลบ</button></div>
+        <div class="grid2">
+          <div><label>ชื่อในเกม (IGN)</label><input name="ign" maxlength="40" value="${escapeHtml(gp.ign || "")}" /></div>
+          <div><label>แรงค์</label><select name="rank" ${g.ranks.length ? "" : "disabled"}><option value="">ไม่ระบุ</option>
+            ${g.ranks.map((r, i) => `<option value="${i}" ${gp.rank === i ? "selected" : ""}>${escapeHtml(r)}</option>`).join("")}</select></div>
+        </div>
+        ${g.roles.length ? `<label>ตำแหน่งที่เล่นได้</label><div class="pick">${g.roles.map((r) => `<label><input type="checkbox" name="roles" value="${escapeHtml(r)}" ${gp.roles?.includes(r) ? "checked" : ""} />${escapeHtml(r)}</label>`).join("")}</div>` : ""}
+      </div>`;
+    }
+
+    function refreshAddSelect() {
+      const used = [...document.querySelectorAll("[data-game]")].map((x) => x.dataset.game);
+      const left = games.filter((g) => !used.includes(g._id));
+      $("add-game").innerHTML = left.map((g) => `<option value="${g._id}">${escapeHtml(g.name)}</option>`).join("");
+      $("add-btn").disabled = !left.length;
+    }
+
+    function bindRows() {
+      document.querySelectorAll("[data-remove]").forEach((b) => (b.onclick = () => { b.closest("[data-game]").remove(); refreshAddSelect(); }));
+    }
+
+    async function setupEdit() {
+      $("edit").hidden = false;
+      const [me, g] = await Promise.all([api("GET", "/auth/me"), getGames()]);
+      games = g;
+      $("name").value = me.name;
+      $("discord").value = me.discord;
+      $("playTime").value = me.playTime;
+      $("bio").value = me.bio;
+      $("game-rows").innerHTML = me.gameProfiles.map((gp) => gameRow({ ...gp, game: String(gp.game) })).join("");
+      bindRows();
+      refreshAddSelect();
+
+      $("add-btn").onclick = () => {
+        $("game-rows").insertAdjacentHTML("beforeend", gameRow({ game: $("add-game").value, roles: [] }));
+        bindRows();
+        refreshAddSelect();
+      };
+
+      $("info-form").onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          const u = await api("PUT", "/users/me", { name: $("name").value, discord: $("discord").value, playTime: $("playTime").value, bio: $("bio").value });
+          Auth.update(u);
+          renderNav();
+          $("info-saved").hidden = false;
+          await loadProfile();
+        } catch (err) { showError($("error"), err.message); }
+      };
+
+      $("games-form").onsubmit = async (e) => {
+        e.preventDefault();
+        showError($("games-error"), "");
+        const gameProfiles = [...document.querySelectorAll("[data-game]")].map((row) => ({
+          game: row.dataset.game,
+          ign: row.querySelector("[name=ign]").value,
+          rank: row.querySelector("[name=rank]").value === "" ? null : Number(row.querySelector("[name=rank]").value),
+          roles: [...row.querySelectorAll("[name=roles]:checked")].map((x) => x.value),
+        }));
+        try {
+          const u = await api("PUT", "/users/me/games", { gameProfiles });
+          Auth.update(u);
+          $("games-saved").hidden = false;
+          await loadProfile();
+        } catch (err) { showError($("games-error"), err.message); }
+      };
+    }
+
+    loadProfile().then(() => isMe && setupEdit()).catch((err) => showError($("error"), err.message));
+  </script>
+</body>
+</html>

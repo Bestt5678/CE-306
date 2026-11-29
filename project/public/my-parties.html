@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ปาร์ตี้ของฉัน - PartyUp</title>
+  <script src="/js/theme.js"></script>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <header id="topbar"></header>
+  <main>
+    <div class="spread"><h1>ปาร์ตี้ของฉัน</h1><a class="btn" href="/create.html">+ สร้างปาร์ตี้</a></div>
+    <div class="error" id="error" hidden></div>
+
+    <section class="panel"><h2>👑 ปาร์ตี้ที่ฉันสร้าง</h2><div class="table-wrap" id="hosting"></div></section>
+    <section class="panel"><h2>🎮 ปาร์ตี้ที่ฉันเข้าร่วม</h2><div class="table-wrap" id="joined"></div></section>
+    <section class="panel"><h2>📨 คำขอที่ฉันส่ง</h2><div class="table-wrap" id="requests"></div></section>
+  </main>
+
+  <script src="/js/api.js"></script>
+  <script>
+    Auth.require();
+    renderNav("mine");
+    const $ = (id) => document.getElementById(id);
+
+    const table = (rows, head) => rows.length ? `<table><thead><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table>` : `<div class="empty">ยังไม่มี</div>`;
+    const when = (p) => (p.startAt ? fmtDateTime(p.startAt) : fmtDateTime(p.createdAt));
+
+    api("GET", "/parties/mine").then((m) => {
+      $("hosting").innerHTML = table(m.hosting.map((p) => `<tr>
+        <td><a href="/party.html?id=${p._id}">${escapeHtml(p.title)}</a><div class="small muted">${escapeHtml(p.game.name)}</div></td>
+        <td>${when(p)}</td><td>${p.memberCount}/${p.size}</td><td>${statusChip(p.status)}</td>
+        <td>${p.pendingRequests ? `<a class="btn btn-sm" href="/party.html?id=${p._id}">📥 คำขอใหม่ ${p.pendingRequests}</a>` : ""}</td></tr>`),
+        ["ปาร์ตี้", "เวลา", "สมาชิก", "สถานะ", ""]);
+      $("joined").innerHTML = table(m.joined.map((p) => `<tr>
+        <td><a href="/party.html?id=${p._id}">${escapeHtml(p.title)}</a><div class="small muted">${escapeHtml(p.game.name)}</div></td>
+        <td>${when(p)}</td><td>${p.memberCount}/${p.size}</td><td>${statusChip(p.status)}</td></tr>`),
+        ["ปาร์ตี้", "เวลา", "สมาชิก", "สถานะ"]);
+      $("requests").innerHTML = table(m.requests.map((r) => `<tr>
+        <td><a href="/party.html?id=${r.party._id}">${escapeHtml(r.party.title)}</a><div class="small muted">${escapeHtml(r.party.game?.name || "")}</div></td>
+        <td>${r.role ? `<span class="chip chip-role">${escapeHtml(r.role)}</span>` : "–"}</td>
+        <td>${fmtDateTime(r.createdAt)}</td><td>${statusChip(r.status)}</td></tr>`),
+        ["ปาร์ตี้", "ตำแหน่ง", "ส่งเมื่อ", "สถานะ"]);
+    }).catch((err) => showError($("error"), err.message));
+  </script>
+</body>
+</html>

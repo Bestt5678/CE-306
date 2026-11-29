@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>หาปาร์ตี้ - PartyUp</title>
+  <script src="/js/theme.js"></script>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <header id="topbar"></header>
+  <main>
+    <section class="hero spread">
+      <div>
+        <h1>หาเพื่อนเล่นเกม ไม่ต้องเล่นคนเดียว 🎮</h1>
+        <p class="muted" style="margin:0">เลือกเกม แรงค์ และตำแหน่งที่คุณเล่น แล้วกดขอเข้าปาร์ตี้ได้เลย</p>
+      </div>
+      <a class="btn" href="/create.html">+ สร้างปาร์ตี้</a>
+    </section>
+
+    <section class="panel">
+      <div class="filters">
+        <div><label for="f-game">เกม</label><select id="f-game"><option value="">ทุกเกม</option></select></div>
+        <div><label for="f-rank">แรงค์ของฉัน</label><select id="f-rank"><option value="">ไม่กรอง</option></select></div>
+        <div><label for="f-role">ตำแหน่งที่ขาด</label><select id="f-role"><option value="">ทุกตำแหน่ง</option></select></div>
+        <div><label for="f-when">เวลา</label>
+          <select id="f-when"><option value="">ทั้งหมด</option><option value="now">เล่นตอนนี้ / ภายใน 1 ชม.</option><option value="later">นัดล่วงหน้า</option></select></div>
+        <div><label for="f-sort">เรียงตาม</label>
+          <select id="f-sort"><option value="">ใกล้เวลาเล่นก่อน</option><option value="newest">โพสต์ล่าสุด</option></select></div>
+      </div>
+      <label class="row" style="margin-top:12px;font-weight:500"><input type="checkbox" id="f-full" /> แสดงปาร์ตี้ที่ครบแล้วด้วย</label>
+    </section>
+
+    <div class="error" id="error" hidden></div>
+    <div class="party-grid" id="parties"></div>
+  </main>
+
+  <script src="/js/api.js"></script>
+  <script>
+    renderNav("parties");
+    const $ = (id) => document.getElementById(id);
+    const params = new URLSearchParams(location.search);
+    let games = [];
+
+    function fillGameFilters() {
+      const g = games.find((x) => x._id === $("f-game").value);
+      const opts = (list, all) => `<option value="">${all}</option>` + (list || []).map((v, i) => `<option value="${typeof v === "number" ? v : escapeHtml(v)}">${escapeHtml(v)}</option>`).join("");
+      $("f-role").innerHTML = opts(g?.roles, "ทุกตำแหน่ง");
+      $("f-rank").innerHTML = `<option value="">ไม่กรอง</option>` + (g?.ranks || []).map((r, i) => `<option value="${i}">${escapeHtml(r)}</option>`).join("");
+      $("f-rank").disabled = !g?.ranks?.length;
+      // ตั้งแรงค์ของฉันให้อัตโนมัติจากโปรไฟล์
+      const mine = Auth.user?.gameProfiles?.find((p) => p.game === g?._id);
+      if (mine?.rank !== null && mine?.rank !== undefined) $("f-rank").value = mine.rank;
+    }
+
+    async function load() {
+      const q = new URLSearchParams();
+      for (const [key, id] of [["game", "f-game"], ["rank", "f-rank"], ["role", "f-role"], ["when", "f-when"], ["sort", "f-sort"]]) {
+        if ($(id).value !== "") q.set(key, $(id).value);
+      }
+      if ($("f-full").checked) q.set("showFull", "1");
+      history.replaceState(null, "", "?" + q);
+      const parties = await api("GET", "/parties?" + q);
+      $("parties").innerHTML = parties.length
+        ? parties.map(partyCard).join("")
+        : `<div class="empty" style="grid-column:1/-1">ยังไม่มีปาร์ตี้ที่ตรงเงื่อนไข · <a href="/create.html">สร้างปาร์ตี้เอง</a></div>`;
+    }
+
+    (async () => {
+      games = await getGames();
+      $("f-game").innerHTML += games.map((g) => `<option value="${g._id}">${escapeHtml(g.name)}</option>`).join("");
+      $("f-game").value = params.get("game") || "";
+      fillGameFilters();
+      for (const [key, id] of [["rank", "f-rank"], ["role", "f-role"], ["when", "f-when"], ["sort", "f-sort"]]) {
+        if (params.has(key)) $(id).value = params.get(key);
+      }
+      $("f-full").checked = params.get("showFull") === "1";
+      $("f-game").onchange = () => { fillGameFilters(); load().catch(showErr); };
+      for (const id of ["f-rank", "f-role", "f-when", "f-sort", "f-full"]) $(id).onchange = () => load().catch(showErr);
+      await load();
+      setInterval(() => load().catch(() => {}), 15000); // อัปเดตทุก 15 วินาที
+    })().catch(showErr);
+
+    function showErr(err) { showError($("error"), err.message); }
+  </script>
+</body>
+</html>

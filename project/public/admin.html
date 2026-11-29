@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>แอดมิน - PartyUp</title>
+  <script src="/js/theme.js"></script>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <header id="topbar"></header>
+  <main>
+    <h1>🛡 แอดมิน</h1>
+    <div class="stats" id="stats"></div>
+    <div class="error" id="error" hidden></div>
+
+    <div class="tabs">
+      <button data-tab="games" class="active">เกม</button>
+      <button data-tab="parties">ปาร์ตี้</button>
+      <button data-tab="users">ผู้ใช้</button>
+    </div>
+
+    <section id="tab-games">
+      <form class="panel" id="game-form">
+        <h2 id="game-form-title">เพิ่มเกม</h2>
+        <div class="grid2">
+          <div><label for="g-name">ชื่อเกม</label><input id="g-name" required /></div>
+          <div class="grid2" style="gap:0 8px">
+            <div><label for="g-min">คนต่ำสุดต่อปาร์ตี้</label><input id="g-min" type="number" min="2" max="50" value="2" required /></div>
+            <div><label for="g-size">คนสูงสุดต่อปาร์ตี้</label><input id="g-size" type="number" min="2" max="50" value="5" required /></div>
+          </div>
+        </div>
+        <label for="g-ranks">แรงค์ เรียงจากต่ำไปสูง (คั่นด้วยจุลภาค)</label><input id="g-ranks" placeholder="Bronze, Silver, Gold, Platinum" />
+        <label for="g-roles">ตำแหน่ง (คั่นด้วยจุลภาค)</label><input id="g-roles" placeholder="Tank, Support, DPS" />
+        <div class="row" style="margin-top:12px">
+          <button class="btn" type="submit" id="g-save">+ เพิ่มเกม</button>
+          <button class="btn btn-ghost" type="button" id="g-cancel" hidden>ยกเลิก</button>
+        </div>
+      </form>
+      <section class="panel table-wrap" id="games"></section>
+    </section>
+
+    <section id="tab-parties" hidden><section class="panel table-wrap" id="parties"></section></section>
+
+    <section id="tab-users" hidden>
+      <form class="row" id="user-search" style="margin-top:14px">
+        <input id="user-q" placeholder="ค้นหาชื่อหรืออีเมล" aria-label="ค้นหาผู้ใช้" style="flex:1" />
+        <button class="btn" type="submit">ค้นหา</button>
+      </form>
+      <section class="panel table-wrap" id="users"></section>
+    </section>
+  </main>
+
+  <script src="/js/api.js"></script>
+  <script>
+    Auth.require();
+    if (Auth.user?.role !== "admin") location.replace("/parties.html");
+    renderNav("admin");
+    const $ = (x) => document.getElementById(x);
+    const err = (e) => showError($("error"), e.message);
+    let editingGame = null;
+
+    async function loadStats() {
+      const s = await api("GET", "/admin/stats");
+      $("stats").innerHTML = [["ผู้ใช้", s.users], ["ปาร์ตี้ทั้งหมด", s.totalParties], ["กำลังหาคน", s.openParties], ["จับคู่สำเร็จ", s.matches], ["คะแนนที่ให้กัน", s.ratings]]
+        .map(([l, n]) => `<div class="stat"><b>${n}</b><span>${l}</span></div>`).join("");
+    }
+
+    // ---------- เกม ----------
+    async function loadGames() {
+      const games = await api("GET", "/games?all=1");
+      $("games").innerHTML = `<table><thead><tr><th>เกม</th><th>แรงค์</th><th>ตำแหน่ง</th><th>คน</th><th></th></tr></thead><tbody>
+        ${games.map((g) => `<tr>
+          <td><b>${escapeHtml(g.name)}</b> ${g.active ? "" : `<span class="chip">ปิดอยู่</span>`}</td>
+          <td class="small">${g.ranks.map(escapeHtml).join(" → ") || "–"}</td>
+          <td class="small">${g.roles.map(escapeHtml).join(", ") || "–"}</td>
+          <td>${g.minPartySize || 2}–${g.maxPartySize}</td>
+          <td><div class="row"><button class="btn btn-ghost btn-sm" data-edit="${g._id}">แก้ไข</button>
+            <button class="btn btn-ghost btn-sm" data-toggle="${g._id}" data-active="${g.active}">${g.active ? "ปิด" : "เปิด"}</button></div></td>
+        </tr>`).join("")}</tbody></table>`;
+      document.querySelectorAll("[data-toggle]").forEach((b) => (b.onclick = () =>
+        api("PUT", "/games/" + b.dataset.toggle, { active: b.dataset.active !== "true" }).then(loadGames).catch(err)));
+      document.querySelectorAll("[data-edit]").forEach((b) => (b.onclick = () => {
+        const g = games.find((x) => x._id === b.dataset.edit);
+        editingGame = g;
+        $("g-name").value = g.name;
+        $("g-size").value = g.maxPartySize;
+        $("g-min").value = g.minPartySize || 2;
+        $("g-ranks").value = g.ranks.join(", ");
+        $("g-roles").value = g.roles.join(", ");
+        $("game-form-title").textContent = "แก้ไขเกม " + g.name;
+        $("g-save").textContent = "บันทึก";
+        $("g-cancel").hidden = false;
+        $("game-form").scrollIntoView({ behavior: "smooth" });
+      }));
+    }
+
+    function resetGameForm() {
+      editingGame = null;
+      $("game-form").reset();
+      $("game-form-title").textContent = "เพิ่มเกม";
+      $("g-save").textContent = "+ เพิ่มเกม";
+      $("g-cancel").hidden = true;
+    }
+    $("g-cancel").onclick = resetGameForm;
+    $("game-form").onsubmit = (e) => {
+      e.preventDefault();
+      if (editingGame && editingGame.ranks.join(",") !== $("g-ranks").value.split(",").map((s) => s.trim()).filter(Boolean).join(",") &&
+          !confirm("เปลี่ยนรายการแรงค์อาจทำให้แรงค์ในโปรไฟล์และปาร์ตี้เดิมเลื่อนตำแหน่ง ดำเนินการต่อ?")) return;
+      const body = { name: $("g-name").value, maxPartySize: Number($("g-size").value), minPartySize: Number($("g-min").value), ranks: $("g-ranks").value, roles: $("g-roles").value };
+      (editingGame ? api("PUT", "/games/" + editingGame._id, body) : api("POST", "/games", body))
+        .then(() => { resetGameForm(); return loadGames(); })
+        .catch(err);
+    };
+
+    // ---------- ปาร์ตี้ ----------
+    async function loadParties() {
+      const parties = await api("GET", "/parties?showFull=1&sort=newest");
+      $("parties").innerHTML = parties.length ? `<table><thead><tr><th>ปาร์ตี้</th><th>หัวปาร์ตี้</th><th>สมาชิก</th><th>สถานะ</th><th></th></tr></thead><tbody>
+        ${parties.map((p) => `<tr>
+          <td><a href="/party.html?id=${p._id}">${escapeHtml(p.title)}</a><div class="small muted">${escapeHtml(p.game.name)}</div></td>
+          <td><a href="/profile.html?id=${p.owner._id}">${escapeHtml(p.owner.name)}</a></td>
+          <td>${p.memberCount}/${p.size}</td><td>${statusChip(p.status)}</td>
+          <td><button class="btn btn-danger btn-sm" data-close="${p._id}">ปิดปาร์ตี้</button></td></tr>`).join("")}</tbody></table>`
+        : `<div class="empty">ไม่มีปาร์ตี้ที่เปิดอยู่</div>`;
+      document.querySelectorAll("[data-close]").forEach((b) => (b.onclick = () =>
+        confirm("ปิดปาร์ตี้นี้?") && api("POST", `/admin/parties/${b.dataset.close}/close`).then(() => Promise.all([loadParties(), loadStats()])).catch(err)));
+    }
+
+    // ---------- ผู้ใช้ ----------
+    async function loadUsers() {
+      const users = await api("GET", "/admin/users?q=" + encodeURIComponent($("user-q").value));
+      $("users").innerHTML = `<table><thead><tr><th>ชื่อ</th><th>อีเมล</th><th>สมัครเมื่อ</th><th>สถานะ</th><th></th></tr></thead><tbody>
+        ${users.map((u) => `<tr>
+          <td><a href="/profile.html?id=${u._id}">${escapeHtml(u.name)}</a> ${u.role === "admin" ? `<span class="chip chip-open">แอดมิน</span>` : ""}</td>
+          <td>${escapeHtml(u.email)}</td><td>${fmtDate(u.createdAt)}</td>
+          <td>${u.suspended ? `<span class="chip">ถูกระงับ</span>` : `<span class="chip chip-open">ปกติ</span>`}</td>
+          <td>${u.role === "admin" ? "" : `<button class="btn btn-ghost btn-sm" data-user="${u._id}" data-act="${u.suspended ? "unsuspend" : "suspend"}">${u.suspended ? "ปลดระงับ" : "ระงับ"}</button>`}</td>
+        </tr>`).join("")}</tbody></table>`;
+      document.querySelectorAll("[data-user]").forEach((b) => (b.onclick = () =>
+        api("POST", `/admin/users/${b.dataset.user}/${b.dataset.act}`).then(loadUsers).catch(err)));
+    }
+    $("user-search").onsubmit = (e) => { e.preventDefault(); loadUsers().catch(err); };
+
+    const loaders = { games: loadGames, parties: loadParties, users: loadUsers };
+    document.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => {
+      document.querySelectorAll("[data-tab]").forEach((x) => x.classList.toggle("active", x === b));
+      for (const t of Object.keys(loaders)) $("tab-" + t).hidden = t !== b.dataset.tab;
+      loaders[b.dataset.tab]().catch(err);
+    }));
+
+    Promise.all([loadStats(), loadGames()]).catch(err);
+  </script>
+</body>
+</html>

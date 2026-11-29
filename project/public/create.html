@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>สร้างปาร์ตี้ - PartyUp</title>
+  <script src="/js/theme.js"></script>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <header id="topbar"></header>
+  <main style="max-width:820px">
+    <h1 id="page-title">สร้างปาร์ตี้</h1>
+    <form class="panel" id="party-form">
+      <label for="game">เกม</label><select id="game" required></select>
+      <label for="title">หัวข้อ</label>
+      <input id="title" maxlength="80" required placeholder="เช่น หาทีมไต่แรงค์ คุยสนุก ไม่ซีเรียส" />
+
+      <div class="grid3">
+        <div><label for="size">จำนวนคนทั้งหมด (รวมคุณ)</label><input id="size" type="number" min="2" required /><div class="muted small" id="size-hint"></div></div>
+        <div><label for="minRank">แรงค์ต่ำสุด</label><select id="minRank"></select></div>
+        <div><label for="maxRank">แรงค์สูงสุด</label><select id="maxRank"></select></div>
+      </div>
+
+      <div id="roles-wrap">
+        <label>ตำแหน่งที่ต้องการหา</label>
+        <div class="pick" id="rolesNeeded"></div>
+        <label for="myRole" id="myRole-label">ตำแหน่งของคุณ</label>
+        <select id="myRole"></select>
+      </div>
+
+      <div class="grid2">
+        <div><label for="when">เวลาเล่น</label>
+          <select id="when"><option value="now">เล่นตอนนี้</option><option value="later">นัดเวลา</option></select></div>
+        <div id="startAt-wrap" hidden><label for="startAt">วันและเวลา</label><input id="startAt" type="datetime-local" /></div>
+      </div>
+      <label class="row" style="margin-top:14px;font-weight:500"><input type="checkbox" id="voice" /> ต้องเปิดไมค์คุยกัน</label>
+
+      <label for="description">รายละเอียด</label>
+      <textarea id="description" rows="4" maxlength="1000" placeholder="สไตล์การเล่น เป้าหมาย กติกาในทีม ฯลฯ"></textarea>
+
+      <div class="error" id="error" hidden></div>
+      <button class="btn" type="submit" id="save-btn" style="margin-top:16px">🚀 สร้างปาร์ตี้</button>
+    </form>
+  </main>
+
+  <script src="/js/api.js"></script>
+  <script>
+    Auth.require();
+    renderNav("create");
+    const $ = (id) => document.getElementById(id);
+    const editId = new URLSearchParams(location.search).get("edit");
+    let games = [];
+
+    const game = () => games.find((g) => g._id === $("game").value);
+    const pad = (n) => String(n).padStart(2, "0");
+    const toLocalInput = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+    function fillGame() {
+      const g = game();
+      const rankOpts = (none) => `<option value="">${none}</option>` + g.ranks.map((r, i) => `<option value="${i}">${escapeHtml(r)}</option>`).join("");
+      $("minRank").innerHTML = rankOpts("ไม่จำกัด");
+      $("maxRank").innerHTML = rankOpts("ไม่จำกัด");
+      $("minRank").disabled = $("maxRank").disabled = !g.ranks.length;
+      $("rolesNeeded").innerHTML = g.roles.map((r) => `<label><input type="checkbox" value="${escapeHtml(r)}" />${escapeHtml(r)}</label>`).join("");
+      $("myRole").innerHTML = `<option value="">ไม่ระบุ</option>` + g.roles.map((r) => `<option>${escapeHtml(r)}</option>`).join("");
+      $("roles-wrap").hidden = !g.roles.length;
+      $("size").min = g.minPartySize || 2;
+      $("size").max = g.maxPartySize;
+      $("size").value = g.minPartySize > 2 ? g.minPartySize : g.maxPartySize; // เปลี่ยนเกม → ตั้งค่าเริ่มต้นของเกมนั้น
+      $("size-hint").textContent = `เกมนี้ ${g.minPartySize || 2}-${g.maxPartySize} คน`;
+    }
+
+    $("when").onchange = () => {
+      $("startAt-wrap").hidden = $("when").value !== "later";
+      $("startAt").required = $("when").value === "later";
+      if ($("when").value === "later" && !$("startAt").value) $("startAt").value = toLocalInput(new Date(Date.now() + 3600000));
+    };
+    $("game").onchange = fillGame;
+
+    $("party-form").onsubmit = async (e) => {
+      e.preventDefault();
+      showError($("error"), "");
+      const body = {
+        game: $("game").value,
+        title: $("title").value,
+        size: Number($("size").value),
+        minRank: $("minRank").value,
+        maxRank: $("maxRank").value,
+        rolesNeeded: [...$("rolesNeeded").querySelectorAll("input:checked")].map((x) => x.value),
+        myRole: $("myRole").value,
+        startAt: $("when").value === "later" ? new Date($("startAt").value).toISOString() : null,
+        voice: $("voice").checked,
+        description: $("description").value,
+      };
+      try {
+        const p = editId ? await api("PUT", "/parties/" + editId, body) : await api("POST", "/parties", body);
+        location.href = "/party.html?id=" + p._id;
+      } catch (err) {
+        showError($("error"), err.message);
+      }
+    };
+
+    (async () => {
+      games = await getGames();
+      $("game").innerHTML = games.map((g) => `<option value="${g._id}">${escapeHtml(g.name)}</option>`).join("");
+      const preset = new URLSearchParams(location.search).get("game");
+      if (preset) $("game").value = preset;
+      fillGame();
+
+      if (editId) {
+        const p = await api("GET", "/parties/" + editId);
+        $("page-title").textContent = "แก้ไขปาร์ตี้";
+        $("save-btn").textContent = "บันทึกการแก้ไข";
+        $("game").value = p.game._id;
+        $("game").disabled = true; // เปลี่ยนเกมไม่ได้
+        fillGame();
+        $("myRole-label").hidden = $("myRole").hidden = true;
+        $("title").value = p.title;
+        $("size").value = p.size;
+        $("minRank").value = p.minRank ?? "";
+        $("maxRank").value = p.maxRank ?? "";
+        $("rolesNeeded").querySelectorAll("input").forEach((x) => (x.checked = p.rolesNeeded.includes(x.value)));
+        $("voice").checked = p.voice;
+        $("description").value = p.description;
+        if (p.startAt && new Date(p.startAt) > new Date()) {
+          $("when").value = "later";
+          $("startAt").value = toLocalInput(new Date(p.startAt));
+          $("when").onchange();
+        }
+      }
+    })().catch((err) => showError($("error"), err.message));
+  </script>
+</body>
+</html>
